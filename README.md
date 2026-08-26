@@ -3,7 +3,7 @@
 [Grocy](https://grocy.info) — "ERP beyond your fridge" — packaged for
 [Railway](https://railway.com).
 
-This image is `lscr.io/linuxserver/grocy:latest` plus the boot-time work Railway needs.
+This image is `ghcr.io/linuxserver/grocy:latest` plus the boot-time work Railway needs.
 Nothing about Grocy itself is forked: the base image keeps tracking upstream releases, so
 `latest` here stays current.
 

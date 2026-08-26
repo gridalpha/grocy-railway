@@ -13,7 +13,7 @@
 #
 # Everything else - s6 supervision, the user mapping, the /config layout - is left to the
 # base image, so `latest` keeps tracking upstream Grocy releases.
-FROM lscr.io/linuxserver/grocy:latest
+FROM ghcr.io/linuxserver/grocy:latest
 
 # The base image ends as root already; restated because COPY and RUN inherit USER and a
 # non-root inherit would fail these steps with a bare exit code.
