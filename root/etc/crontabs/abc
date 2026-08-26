@@ -1,0 +1,3 @@
+# Nightly consistent SQLite backup of Grocy's database into /config/backups.
+# Retention is GROCY_BACKUP_KEEP files (default 7).
+30 3 * * * /usr/bin/php /app/railway/backup.php

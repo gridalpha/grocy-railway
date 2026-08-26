@@ -1,0 +1,51 @@
+#!/usr/bin/with-contenv bash
+# shellcheck shell=bash
+#
+# Railway-specific boot work. Ordered after init-config-end (so LinuxServer's own grocy
+# init has already symlinked /app/www/data to /config/data and copied config.php) and
+# before init-services (so nginx, php-fpm and cron all start on the finished config).
+
+set -o pipefail
+
+echo "[railway] preparing Grocy for Railway"
+
+# --- nginx worker processes -------------------------------------------------------
+# The base image writes this file once, from nproc, on the first boot only - and a
+# Railway host reports 48 cores against an 8-core quota, so it would ask for 48 workers
+# forever. Rewrite it on every boot instead.
+WORKERS="${GROCY_NGINX_WORKER_PROCESSES:-2}"
+printf '# Managed by the Railway image. Override with GROCY_NGINX_WORKER_PROCESSES.\n\nworker_processes %s;\n' \
+    "${WORKERS}" >/config/nginx/worker_processes.conf
+
+# --- php timezone -----------------------------------------------------------------
+# php-local.ini is also seeded once, so a later change to TZ would never reach PHP.
+if [[ -n "${TZ}" && -f /config/php/php-local.ini ]]; then
+    if grep -q '^date.timezone' /config/php/php-local.ini; then
+        sed -i "s|^date.timezone.*|date.timezone = ${TZ}|" /config/php/php-local.ini
+    else
+        printf 'date.timezone = %s\n' "${TZ}" >>/config/php/php-local.ini
+    fi
+fi
+
+# --- server block -----------------------------------------------------------------
+# Written from the image's template on every boot so the deployed config always matches
+# the image, and so $PORT is honoured.
+PORT="${PORT:-80}"
+mkdir -p /config/nginx/site-confs
+sed "s|__PORT__|${PORT}|g" /app/railway/site.conf.template >/config/nginx/site-confs/default.conf
+echo "[railway] nginx will listen on ${PORT}"
+
+# --- data and backup directories --------------------------------------------------
+mkdir -p /config/data /config/backups /config/log/nginx
+
+# --- Grocy schema and first admin -------------------------------------------------
+lsiown -R abc:abc /config/data /config/backups /config/nginx
+if ! s6-setuidgid abc php /app/railway/bootstrap.php; then
+    echo "[railway] FATAL: Grocy bootstrap failed - the health check will report unhealthy."
+fi
+lsiown -R abc:abc /config/data /config/backups
+
+# --- prove the web tier will actually come up -------------------------------------
+if ! nginx -t; then
+    echo "[railway] FATAL: nginx rejected the generated configuration (see above)."
+fi

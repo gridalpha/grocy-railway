@@ -1,0 +1,49 @@
+# Grocy server block, written to /config/nginx/site-confs/default.conf on every boot by
+# init-railway with __PORT__ replaced by $PORT. TLS is terminated at Railway's edge, so
+# the image's self-signed 443 listener and its HTTP/3 listener are dropped.
+
+server {
+    listen __PORT__ default_server;
+    listen [::]:__PORT__ default_server;
+
+    server_name _;
+
+    access_log /config/log/nginx/access.log railway;
+
+    root /app/www/public;
+    index index.php;
+
+    # Grocy's own php.ini allows 200M uploads (product and recipe pictures).
+    client_max_body_size 200M;
+
+    # Declared only here: a location that sets any add_header of its own drops every
+    # inherited one, so no location below adds headers.
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header Referrer-Policy "same-origin" always;
+    add_header Cross-Origin-Opener-Policy "same-origin" always;
+
+    # Railway's health check path allows only letters and "/", so /healthz is rewritten
+    # onto the real file rather than proxied by hand.
+    location = /healthz {
+        access_log off;
+        rewrite ^ /healthz.php last;
+    }
+
+    location / {
+        try_files $uri /index.php$is_args$args;
+    }
+
+    location ~ ^(.+\.php)(.*)$ {
+        fastcgi_split_path_info ^(.+\.php)(.*)$;
+        if (!-f $document_root$fastcgi_script_name) { return 404; }
+        fastcgi_pass 127.0.0.1:9000;
+        fastcgi_index index.php;
+        fastcgi_read_timeout 120s;
+        include /etc/nginx/fastcgi_params;
+    }
+
+    location ~ /\.ht {
+        deny all;
+    }
+}
